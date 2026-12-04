@@ -1,8 +1,6 @@
 # Solución — Sistema autónomo de detección de operaciones sospechosas (FinBank)
 
 > Solución modelo. Cada apartado termina con **"Para la nota máxima"**: lo que distingue una respuesta excelente de una correcta. Se acepta cualquier diseño coherente y justificado.
->
-> **Nota para el profesor:** la pregunta 7 del enunciado dice "reduce las roturas de stock" (texto copiado del caso de inventario). Aquí se responde en términos del caso: **reduce las pérdidas por fraude y mejora la eficiencia del equipo antifraude**. Conviene corregir el enunciado.
 
 ---
 
@@ -294,8 +292,6 @@ flowchart LR
 ---
 
 ## 7. Impacto empresarial (2 puntos)
-
-*(El enunciado dice "roturas de stock": se interpreta como **reducción de pérdidas por fraude y mejora de la eficiencia antifraude**.)*
 
 **Cómo demostrarlo:**
 

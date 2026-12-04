@@ -1,8 +1,6 @@
 # Solución — Sistema autónomo de monitorización y optimización hospitalaria (HospitalCare)
 
 > Solución modelo. Cada apartado termina con **"Para la nota máxima"**: lo que distingue una respuesta excelente de una correcta. Se acepta cualquier diseño coherente y justificado.
->
-> **Nota para el profesor:** la pregunta 7 del enunciado dice "reduce las roturas de stock" (texto copiado del caso de inventario). Aquí se responde en términos del caso: **reduce la saturación y los tiempos de espera y mejora la eficiencia en el uso de camas y personal**. Conviene corregir el enunciado.
 
 ---
 
@@ -320,8 +318,6 @@ flowchart LR
 ---
 
 ## 7. Impacto empresarial (2 puntos)
-
-*(El enunciado dice "roturas de stock": se interpreta como **reducción de la saturación y de las esperas y mejora de la eficiencia en el uso de camas y personal**.)*
 
 **Cómo demostrarlo:**
 
