@@ -95,6 +95,81 @@ erDiagram
     }
 ```
 
+**Código Mermaid (sin renderizar):** cópialo en [mermaid.live](https://mermaid.live) o en un bloque ` ```mermaid ` de cualquier `.md` para editarlo.
+
+```text
+erDiagram
+    DIM_PRODUCTO ||--o{ FACT_VENTAS : ""
+    DIM_TIENDA   ||--o{ FACT_VENTAS : ""
+    DIM_FECHA    ||--o{ FACT_VENTAS : ""
+    DIM_CANAL    ||--o{ FACT_VENTAS : ""
+    DIM_PRODUCTO ||--o{ FACT_STOCK_DIARIO : ""
+    DIM_TIENDA   ||--o{ FACT_STOCK_DIARIO : ""
+    DIM_FECHA    ||--o{ FACT_STOCK_DIARIO : ""
+    DIM_PROVEEDOR ||--o{ DIM_PRODUCTO : "suministra"
+    DIM_PRODUCTO ||--o{ FACT_PREVISION : ""
+    DIM_TIENDA   ||--o{ FACT_PREVISION : ""
+    FACT_PREVISION ||--o{ FACT_RECOMENDACION : "origina"
+
+    FACT_VENTAS {
+        date fecha_id
+        int producto_id
+        int tienda_id
+        int canal_id
+        int unidades_netas
+        decimal importe_neto
+        int unidades_anuladas
+    }
+    FACT_STOCK_DIARIO {
+        date fecha_id
+        int producto_id
+        int tienda_id
+        int stock_cierre
+        int entradas
+        int salidas
+        int stock_teorico
+        int diferencia
+    }
+    FACT_PREVISION {
+        date fecha_prevision
+        date fecha_objetivo
+        int producto_id
+        int tienda_id
+        float demanda_p50
+        float demanda_p90
+        string version_modelo
+    }
+    FACT_RECOMENDACION {
+        string recomendacion_id
+        int producto_id
+        int tienda_id
+        int cantidad
+        string tipo
+        string estado
+        timestamp creada
+        string version_modelo
+    }
+    DIM_PRODUCTO {
+        int producto_id
+        string sku
+        string categoria
+        int proveedor_id
+        int lote_minimo
+        decimal coste
+    }
+    DIM_TIENDA {
+        int tienda_id
+        string region
+        string formato
+        float superficie
+    }
+    DIM_PROVEEDOR {
+        int proveedor_id
+        int lead_time_dias
+        float fill_rate
+    }
+```
+
 <a id="inventario-p6"></a>
 
 ### Pregunta 6 — Arquitectura y pipeline
@@ -130,6 +205,63 @@ Se lee **de izquierda a derecha** siguiendo el dato, de la fuente al consumidor.
 **Diagrama:**
 
 ```mermaid
+flowchart LR
+    subgraph FUENTES[Fuentes]
+        TPV[TPV 120 tiendas<br/>ventas]
+        ECOM[E-commerce<br/>pedidos/devoluciones]
+        INV[Inventario<br/>stock y movimientos]
+        ERP[ERP<br/>productos, compras, costes]
+        CAL[Calendario comercial]
+        PROV[Proveedores<br/>lead time]
+    end
+
+    subgraph INGESTA
+        BATCH[Ingesta batch diaria<br/>ficheros / CDC incremental]
+        STREAM[Ingesta streaming<br/>Kafka / Event Hubs]
+    end
+
+    TPV --> BATCH
+    ERP --> BATCH
+    CAL --> BATCH
+    PROV --> BATCH
+    ECOM --> STREAM
+    INV --> STREAM
+
+    BATCH --> BRONZE[(Bronze / Raw<br/>inmutable, particionado)]
+    STREAM --> BRONZE
+    BRONZE --> DQ{Validación y calidad}
+    DQ -- OK --> SILVER[(Silver<br/>limpio, deduplicado,<br/>anulaciones resueltas)]
+    DQ -. KO .-> QUAR[(Cuarentena)]
+    QUAR -. corrección .-> REPRO[Reprocesamiento]
+    REPRO -.-> DQ
+    SILVER --> GOLD[(Gold<br/>estrella ventas/stock,<br/>features, KPIs)]
+    GOLD --> FC[Modelo previsión demanda<br/>batch diario]
+    FC --> GOLD
+    GOLD --> ENGINE[Motor de reposición<br/>punto de pedido + riesgo rotura]
+    STREAM -- stock en casi tiempo real --> ENGINE
+    ENGINE --> REC[(Recomendaciones<br/>y alertas)]
+    REC --> API[API / publicación]
+    API --> ERPOUT[ERP compras<br/>pedidos automáticos]
+    API --> DASH[Dashboard compras y tienda]
+    API --> NOTIF[Alertas<br/>email / app tienda]
+    DASH --> FEED[Feedback: aceptada / rechazada]
+    FEED --> GOLD
+
+    ORQ[Orquestador Airflow] -.-> BATCH
+    ORQ -.-> DQ
+    ORQ -.-> SILVER
+    ORQ -.-> GOLD
+    ORQ -.-> FC
+    ORQ -.-> ENGINE
+    MON[Monitorización<br/>logs, métricas, SLA, drift] -.-> INGESTA
+    MON -.-> DQ
+    MON -.-> FC
+    MON -.-> ENGINE
+```
+
+**Código Mermaid (sin renderizar):** cópialo en [mermaid.live](https://mermaid.live) o en un bloque ` ```mermaid ` de cualquier `.md` para editarlo.
+
+```text
 flowchart LR
     subgraph FUENTES[Fuentes]
         TPV[TPV 120 tiendas<br/>ventas]

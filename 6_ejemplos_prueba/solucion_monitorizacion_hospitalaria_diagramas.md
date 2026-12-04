@@ -120,6 +120,106 @@ erDiagram
     }
 ```
 
+**Código Mermaid (sin renderizar):** cópialo en [mermaid.live](https://mermaid.live) o en un bloque ` ```mermaid ` de cualquier `.md` para editarlo.
+
+```text
+erDiagram
+    HOSPITAL ||--o{ UNIDAD : tiene
+    UNIDAD ||--o{ CAMA : tiene
+    HOSPITAL ||--o{ EPISODIO : ""
+    PACIENTE_PSEUDO ||--o{ EPISODIO : ""
+    EPISODIO ||--o{ MOVIMIENTO : "ingreso / traslado / alta"
+    CAMA ||--o{ MOVIMIENTO : ""
+    EPISODIO ||--o| URGENCIA : "puede iniciarse en"
+    UNIDAD ||--o{ OCUPACION_HORARIA : ""
+    UNIDAD ||--o{ RECURSO_TURNO : ""
+    UNIDAD ||--o{ PREVISION : ""
+    PREVISION ||--o{ ALERTA : origina
+
+    HOSPITAL {
+        int hospital_id
+        string nombre
+        string area
+        int camas_totales
+    }
+    UNIDAD {
+        int unidad_id
+        int hospital_id
+        string tipo
+        int capacidad
+    }
+    CAMA {
+        int cama_id
+        int unidad_id
+        string tipo
+        string estado
+    }
+    PACIENTE_PSEUDO {
+        string paciente_token
+        int grupo_edad
+        string sexo
+        string codigo_postal_3
+    }
+    EPISODIO {
+        string episodio_id
+        string paciente_token
+        int hospital_id
+        string tipo
+        timestamp ingreso
+        timestamp alta
+        string servicio
+        string grupo_diagnostico
+    }
+    MOVIMIENTO {
+        string movimiento_id
+        string episodio_id
+        int cama_id
+        string tipo
+        timestamp event_time
+    }
+    URGENCIA {
+        string episodio_id
+        timestamp llegada
+        int nivel_triaje
+        timestamp primera_atencion
+        timestamp salida
+        string destino
+    }
+    OCUPACION_HORARIA {
+        int unidad_id
+        timestamp hora
+        int camas_ocupadas
+        int camas_disponibles
+        int pacientes_espera
+    }
+    RECURSO_TURNO {
+        int unidad_id
+        date fecha
+        string turno
+        string categoria
+        int plantilla_planificada
+        int plantilla_real
+    }
+    PREVISION {
+        int unidad_id
+        timestamp generada
+        timestamp objetivo
+        string variable
+        float p50
+        float p90
+        string version_modelo
+    }
+    ALERTA {
+        string alerta_id
+        int unidad_id
+        string tipo
+        int severidad
+        string estado
+        string accion_tomada
+        timestamp creada
+    }
+```
+
 <a id="hospital-p6"></a>
 
 ### Pregunta 6 — Arquitectura y pipeline
@@ -155,6 +255,61 @@ Se lee **de izquierda a derecha** siguiendo el dato, de la fuente al consumidor.
 **Diagrama:**
 
 ```mermaid
+flowchart LR
+    subgraph H[Sistemas hospitalarios x4 centros]
+        HIS[HIS<br/>ingresos/altas/episodios]
+        URG[Urgencias<br/>llegadas, triaje, esperas]
+        CAMAS[Gestión de camas]
+        RRHH[Recursos humanos<br/>turnos]
+        LAB[Laboratorio]
+        HISTO[Histórico]
+        CAL[Calendario/festivos]
+    end
+
+    HIS -- HL7/FHIR eventos --> EVT[Ingesta de eventos<br/>Kafka]
+    URG -- eventos --> EVT
+    CAMAS -- eventos --> EVT
+    RRHH --> BATCH[Ingesta batch<br/>CDC / ficheros]
+    LAB --> BATCH
+    HISTO --> BATCH
+    CAL --> BATCH
+
+    EVT --> BRONZE[(Bronze / Raw<br/>formato original por centro,<br/>acceso restringido)]
+    BATCH --> BRONZE
+    BRONZE --> PSEUDO[Pseudonimización<br/>+ minimización]
+    PSEUDO --> DQ{Control de calidad<br/>esquema, completitud,<br/>frescura, consistencia}
+    DQ -. KO .-> QUAR[(Cuarentena)]
+    QUAR -. mapeo corregido .-> REPRO[Reprocesamiento]
+    REPRO -.-> DQ
+    DQ -- OK --> SILVER[(Silver<br/>modelo canónico común<br/>FHIR-like)]
+    SILVER --> GOLD[(Gold<br/>modelo analítico de ocupación:<br/>ocupación horaria, urgencias,<br/>recursos, KPIs)]
+    EVT --> RT[Procesador streaming<br/>ocupación y espera en tiempo real]
+    RT --> GOLD
+    GOLD --> PRED[Motor de predicción<br/>demanda urgencias, ocupación,<br/>necesidad de personal]
+    PRED --> GOLD
+    GOLD --> RULES[Motor de alertas<br/>reglas de umbral + previsiones]
+    RT --> RULES
+    RULES --> ALERTS[(Alertas de planificación)]
+    ALERTS --> NOTIF[Notificaciones<br/>jefe de guardia, supervisión,<br/>RR. HH., gestión de camas]
+    GOLD --> DASH[Dashboards operativos<br/>por centro y red]
+    ALERTS --> DASH
+    NOTIF --> FEED[Acción tomada / feedback]
+    FEED --> GOLD
+
+    ORQ[Orquestador Airflow] -.-> BATCH
+    ORQ -.-> DQ
+    ORQ -.-> SILVER
+    ORQ -.-> GOLD
+    ORQ -.-> PRED
+    MON[Monitorización 24/7<br/>frescura, lag, errores,<br/>SLA, drift, accesos] -.-> EVT
+    MON -.-> DQ
+    MON -.-> RT
+    MON -.-> PRED
+```
+
+**Código Mermaid (sin renderizar):** cópialo en [mermaid.live](https://mermaid.live) o en un bloque ` ```mermaid ` de cualquier `.md` para editarlo.
+
+```text
 flowchart LR
     subgraph H[Sistemas hospitalarios x4 centros]
         HIS[HIS<br/>ingresos/altas/episodios]

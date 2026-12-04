@@ -91,6 +91,77 @@ erDiagram
     }
 ```
 
+**Código Mermaid (sin renderizar):** cópialo en [mermaid.live](https://mermaid.live) o en un bloque ` ```mermaid ` de cualquier `.md` para editarlo.
+
+```text
+erDiagram
+    CLIENTE ||--o{ CUENTA : tiene
+    CLIENTE ||--o{ TARJETA : tiene
+    CLIENTE ||--o{ CLIENTE_DISPOSITIVO : usa
+    DISPOSITIVO ||--o{ CLIENTE_DISPOSITIVO : ""
+    CUENTA ||--o{ OPERACION : origina
+    TARJETA ||--o{ OPERACION : origina
+    DISPOSITIVO ||--o{ OPERACION : "desde"
+    DISPOSITIVO ||--o{ EVENTO_LOGIN : ""
+    CLIENTE ||--o{ EVENTO_LOGIN : ""
+    OPERACION ||--o{ SCORE : "puntuada por"
+    OPERACION ||--o{ ALERTA : genera
+    ALERTA ||--o| CASO_FRAUDE : "confirmada como"
+    CASO_FRAUDE }o--o{ OPERACION : "incluye"
+
+    CLIENTE {
+        string cliente_id_pseudo
+        string segmento
+        date alta
+        string pais_residencia
+    }
+    OPERACION {
+        string operacion_id
+        timestamp event_time
+        string tipo
+        decimal importe
+        string moneda
+        string comercio_mcc
+        string pais
+        string device_id
+        string ip_hash
+        float lat
+        float lon
+    }
+    DISPOSITIVO {
+        string device_id
+        string tipo
+        string so
+        bool emulador
+        timestamp primera_vez
+    }
+    SCORE {
+        string operacion_id
+        float score_modelo
+        string reglas_disparadas
+        string version_modelo
+        string version_reglas
+        timestamp scored_at
+    }
+    ALERTA {
+        string alerta_id
+        string operacion_id
+        int prioridad
+        string estado
+        string analista
+        string decision
+        timestamp creada
+        timestamp resuelta
+    }
+    CASO_FRAUDE {
+        string caso_id
+        string tipologia
+        decimal importe_perdido
+        decimal importe_recuperado
+        timestamp confirmado
+    }
+```
+
 <a id="fraude-p6"></a>
 
 ### Pregunta 6 — Arquitectura y pipeline
@@ -126,6 +197,65 @@ Se lee **de izquierda a derecha** siguiendo el dato, de la fuente al consumidor.
 **Diagrama:**
 
 ```mermaid
+flowchart LR
+    subgraph FUENTES[Fuentes]
+        CORE[Core bancario<br/>transferencias]
+        CARD[Tarjetas<br/>pagos/retiradas]
+        AUTH[Autenticación<br/>logins]
+        DEV[Dispositivos]
+        GEO[Geolocalización]
+        CRM[CRM clientes]
+        HIST[Histórico antifraude<br/>casos y alertas]
+    end
+
+    CORE --> BUS
+    CARD --> BUS
+    AUTH --> BUS
+    DEV --> BUS
+    GEO --> BUS
+    BUS[Bus de eventos<br/>Kafka, particionado por cliente]
+    CRM --> BATCHIN[Ingesta batch / CDC]
+    HIST --> BATCHIN
+
+    BUS --> RAW[(Bronze / Raw<br/>eventos inmutables)]
+    BATCHIN --> RAW
+    BUS --> SP[Procesador streaming<br/>Flink: dedup, watermark,<br/>features de ventana]
+    SP -. inválidos .-> DLQ[(Dead-letter / cuarentena)]
+    DLQ -. reproceso .-> SP
+    FSON[(Feature store online<br/>Redis: perfil cliente/dispositivo)] --> ENR
+    SP --> ENR[Enriquecimiento<br/>cliente, dispositivo, geo]
+    ENR --> RULES[Motor de reglas<br/>versionado]
+    ENR --> MODEL[Servicio de scoring<br/>GBM + anomalías]
+    RULES --> DEC[Combinador de riesgo<br/>score + reglas → acción]
+    MODEL --> DEC
+    DEC --> ACT[Respuesta a la operación<br/>aprobar / SCA / retener]
+    DEC --> ALERTQ[Cola de alertas priorizadas]
+    ALERTQ --> CASE[Herramienta de casos<br/>analistas antifraude]
+    CASE --> LABELS[(Decisiones y casos<br/>confirmados)]
+
+    RAW --> SILVER[(Silver<br/>operaciones limpias<br/>y enriquecidas)]
+    DEC --> SILVER
+    SILVER --> GOLD[(Gold<br/>perfiles, KPIs,<br/>dataset de entrenamiento)]
+    LABELS --> GOLD
+    GOLD --> FSOFF[(Feature store offline)]
+    FSOFF --> TRAIN[Reentrenamiento batch<br/>+ registro MLflow]
+    TRAIN --> MODEL
+    GOLD --> FSON
+    GOLD --> DASH[Dashboards KPIs<br/>fraude, FP, latencia]
+
+    ORQ[Orquestador Airflow<br/>perfiles, training, KPIs, retención] -.-> BATCHIN
+    ORQ -.-> SILVER
+    ORQ -.-> GOLD
+    ORQ -.-> TRAIN
+    MON[Monitorización<br/>latencia p99, lag, drift,<br/>calidad, seguridad] -.-> BUS
+    MON -.-> SP
+    MON -.-> MODEL
+    MON -.-> DEC
+```
+
+**Código Mermaid (sin renderizar):** cópialo en [mermaid.live](https://mermaid.live) o en un bloque ` ```mermaid ` de cualquier `.md` para editarlo.
+
+```text
 flowchart LR
     subgraph FUENTES[Fuentes]
         CORE[Core bancario<br/>transferencias]
